@@ -8,7 +8,14 @@ services:
       - cluster.name=es-docker-cluster
       - discovery.type=single-node # если в кластере один узел
       - bootstrap.memory_lock=true
-      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g # размер выделяемой памяти
+      # -Xms1g (Minimum Heap Size): Задает начальный размер кучи при запуске JVM.
+      # Установка его равным максимальному значению предотвращает паузы в работе,
+      # которые возникают, когда JVM приходится динамически расширять память во время работы приложения.
+      # -Xmx1g (Maximum Heap Size): Задает максимальный предел, до которого куча может расти.
+      # Elasticsearch (как и большинство серверных приложений на Java) требует, чтобы -Xms и -Xmx были равны.
+      # Это делается для того, чтобы избежать дорогостоящих операций по изменению размера кучи (resizing)
+      # в процессе работы
       - xpack.security.enabled=true
       # сертификаты нужны для защиты взаимодействия между узлами кластера
       # подробнее https://www.elastic.co/docs/deploy-manage/security/set-up-basic-security
@@ -47,7 +54,14 @@ services:
       - cluster.name=es-docker-cluster
       - discovery.type=single-node # если в кластере один узел
       - bootstrap.memory_lock=true
-      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - ES_JAVA_OPTS=-Xms2g -Xmx2g # размер выделяемой памяти
+      # -Xms1g (Minimum Heap Size): Задает начальный размер кучи при запуске JVM.
+      # Установка его равным максимальному значению предотвращает паузы в работе,
+      # которые возникают, когда JVM приходится динамически расширять память во время работы приложения.
+      # -Xmx1g (Maximum Heap Size): Задает максимальный предел, до которого куча может расти.
+      # Elasticsearch (как и большинство серверных приложений на Java) требует, чтобы -Xms и -Xmx были равны.
+      # Это делается для того, чтобы избежать дорогостоящих операций по изменению размера кучи (resizing)
+      # в процессе работы
       - xpack.security.enabled=true
       # сертификаты нужны для защиты взаимодействия между узлами кластера
       # подробнее https://www.elastic.co/docs/deploy-manage/security/set-up-basic-security
@@ -68,10 +82,25 @@ services:
       - /media/nfs_share:/usr/share/elasticsearch/snapshots
     #  - ./minio/certs/public.crt:/usr/share/elasticsearch/config/minio-cert.pem:ro
     #  - ./entrypoint.sh:/usr/share/elasticsearch/config/entrypoint.sh:ro
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0" # максимум ядер CPU
+          memory: 4G # максимум оперативной памяти
+        reservations:
+          cpus: "1.0" # гарантированно доступно
+          memory: 2G # гарантированно зарезервировано
+    ulimits: # снять ограничение на объем памяти, который процесс Elasticsearch может блокировать (lock) в физической RAM
+      memlock: # это тип лимита ресурсов Linux, полное название — RLIMIT_MEMLOCK, который контролирует максимальный
+        # объем адресного пространства памяти, которое процесс может заблокировать в физической памяти
+        # (не позволяя операционной системе выгрузить его в swap)
+        soft: -1 # мягкий лимит — это фактическое ограничение, действующее в текущий момент
+        hard: -1 # жесткий лимит — это верхняя граница, до которой обычный пользователь может повысить мягкий лимит
+      # установка memlock в -1 (неограниченно) — это обеспечение необходимых системных разрешений для успешной блокировки памяти Elasticsearch
+      # когда опция включена, Elasticsearch пытается вызвать системную функцию mlockall(), чтобы заблокировать свою
+      # кучу JVM (heap) в физической памяти, предотвращая ее выгрузку в swap при нехватке памяти
+      # этот параметр это обеспечение необходимых системных разрешений для успешной блокировки памяти Elasticsearch
+      # без него возможна ошибка 'memory locking requested for elasticsearch process but memory is not locked'
     ports:
       - "9211:9200"
     networks:
